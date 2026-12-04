@@ -1,17 +1,17 @@
 #!/usr/bin/env node
 /**
- * 掃描章節 README 檔案並擷取 copilot 示範指令
- * 以找到的指令更新 .github/scripts/demos.json
+ * Scan chapter README files and extract copilot demo commands
+ * Updates .github/scripts/demos.json with found commands
  *
- * 使用方式：npm run scan:demos
+ * Usage: npm run scan:demos
  *
- * 若要將某個指令標記為該章節的主要示範，請新增註解：
+ * To mark a command as the primary demo for a chapter, add a comment:
  *   <!-- demo: chapter-name-demo -->
  *   ```bash
- *   copilot -p "您的指令"
+ *   copilot -p "your command"
  *   ```
  *
- * 否則它將使用在每個章節中找到的第一個 copilot -p 指令。
+ * Or it will use the first copilot -p command found in each chapter.
  */
 
 const { readFileSync, writeFileSync, readdirSync, existsSync } = require('fs');
@@ -20,7 +20,7 @@ const { join } = require('path');
 const rootDir = join(__dirname, '..', '..');
 const demosJsonPath = join(__dirname, 'demos.json');
 
-// 產生 tape 的預設設定
+// Default settings for generated tapes
 const defaultSettings = {
   fontSize: 18,
   width: 1000,
@@ -33,7 +33,7 @@ const defaultSettings = {
   exitWait: 2
 };
 
-// 尋找所有章節目錄 (XX-chapter-name 模式)
+// Find all chapter directories (XX-chapter-name pattern)
 function findChapters() {
   return readdirSync(rootDir)
     .filter(name => /^\d{2}-/.test(name))
@@ -41,11 +41,11 @@ function findChapters() {
     .sort();
 }
 
-// 從 Markdown 內容擷取 copilot 指令
+// Extract copilot commands from markdown content
 function extractCopilotCommands(content) {
   const commands = [];
 
-  // 先尋找標記的示範：<!-- demo: name -->
+  // Look for marked demos first: <!-- demo: name -->
   const markedDemoRegex = /<!--\s*demo:\s*([^\s]+)\s*-->\s*```(?:bash|shell)?\s*([\s\S]*?)```/gi;
   let match;
   while ((match = markedDemoRegex.exec(content)) !== null) {
@@ -62,9 +62,9 @@ function extractCopilotCommands(content) {
     }
   }
 
-  // 如果沒有標記的示範，則尋找所有 copilot -p 指令
+  // If no marked demos, find all copilot -p commands
   if (commands.length === 0) {
-    // 匹配 copilot -p "..." 或 copilot -p '...'
+    // Match copilot -p "..." or copilot -p '...'
     const programmaticRegex = /copilot\s+-p\s+["']([^"']+)["']/g;
     while ((match = programmaticRegex.exec(content)) !== null) {
       commands.push({
@@ -78,13 +78,13 @@ function extractCopilotCommands(content) {
   return commands;
 }
 
-// 從章節名稱產生示範名稱
+// Generate demo name from chapter name
 function generateDemoName(chapter) {
   // 00-quick-start -> quick-start-demo
   return chapter.replace(/^\d+-/, '') + '-demo';
 }
 
-// 從章節標題擷取描述
+// Extract description from chapter title
 function extractDescription(content) {
   const titleMatch = content.match(/^#\s+(.+)$/m);
   if (titleMatch) {
@@ -94,8 +94,8 @@ function extractDescription(content) {
   return 'Demo';
 }
 
-// 主程式
-console.log('🔍 正在掃描各章節以尋找 copilot 指令...\n');
+// Main
+console.log('🔍 Scanning chapters for copilot commands...\n');
 
 const chapters = findChapters();
 const demos = [];
@@ -108,32 +108,32 @@ for (const chapter of chapters) {
   const description = extractDescription(content);
 
   if (commands.length > 0) {
-    // 使用第一個 (或有標記的) 指令
+    // Use the first (or marked) command
     const cmd = commands.find(c => c.marked) || commands[0];
     const demoName = cmd.name || generateDemoName(chapter);
 
     const demo = {
       chapter,
       name: demoName,
-      description: description + ' 示範'
+      description: description + ' demo'
     };
 
     if (cmd.prompt) {
       demo.prompt = cmd.prompt;
     } else {
-      demo.prompt = "你有什麼可以幫我的？請給出簡短總結。";
-      demo.note = "互動模式 - 自訂此提示詞";
+      demo.prompt = "What can you help me with? Give a brief summary.";
+      demo.note = "Interactive mode - customize this prompt";
     }
 
     demos.push(demo);
     console.log(`  ✓ ${chapter}`);
     console.log(`    └─ "${demo.prompt.substring(0, 60)}${demo.prompt.length > 60 ? '...' : ''}"`);
   } else {
-    console.log(`  ⚠ ${chapter} - 找不到 copilot 指令`);
+    console.log(`  ⚠ ${chapter} - No copilot commands found`);
   }
 }
 
-// 寫入 demos.json
+// Write demos.json
 const output = {
   settings: defaultSettings,
   demos
@@ -142,10 +142,10 @@ const output = {
 writeFileSync(demosJsonPath, JSON.stringify(output, null, 2) + '\n');
 
 console.log(`\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`);
-console.log(`✓ 找到 ${demos.length} 個示範`);
-console.log(`✓ 已更新 .github/scripts/demos.json`);
+console.log(`✓ Found ${demos.length} demos`);
+console.log(`✓ Updated .github/scripts/demos.json`);
 console.log(`━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`);
-console.log(`\n下一步：`);
-console.log(`  1. 檢視/編輯 .github/scripts/demos.json`);
+console.log(`\nNext steps:`);
+console.log(`  1. Review/edit .github/scripts/demos.json`);
 console.log(`  2. npm run create:tapes`);
 console.log(`  3. npm run generate:vhs`);

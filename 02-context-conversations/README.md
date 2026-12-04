@@ -143,7 +143,7 @@ copilot
 ```
 
 > 💡 **進階選項**：對於以安全為中心的跨檔案分析，請嘗試 Python 安全範例：
-> ```bash
+> ```
 > > @samples/buggy-code/python/user_service.py @samples/buggy-code/python/payment_processor.py
 > > Find security vulnerabilities that span BOTH files
 > ```

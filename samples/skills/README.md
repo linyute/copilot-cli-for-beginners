@@ -36,7 +36,7 @@ copilot
 ```
 
 你也可以直接呼叫技能：
-```bash
+```
 > /code-checklist Check books.py
 > /pytest-gen Generate tests for BookCollection
 > /commit-message

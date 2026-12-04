@@ -1,13 +1,17 @@
 #!/usr/bin/env node
 /**
- * 從 demos.json 設定產生 .tape 檔案
+ * Generate .tape files from demos.json configuration
  *
- * 支援單一提示詞與多提示詞示範：
- *   - "prompt": "文字"              → 單一提示詞
- *   - "prompts": ["a", "b"]         → 多提示詞 (每個預設為 responseWait)
- *   - "prompts": [{ "text": "a", "responseWait": 10 }, "b"]  → 混合覆寫
+ * Supports single-prompt and multi-prompt demos:
+ *   - "prompt": "text"              → single prompt
+ *   - "prompts": ["a", "b"]         → multi-prompt (default responseWait each)
+ *   - "prompts": [{ "text": "a", "responseWait": 10 }, "b"]  → mixed with overrides
+ *   - "setup": ["cmd", "cmd"]       → shell commands that run before copilot
+ *                                     starts. The recording hides them. They
+ *                                     can use $DEMO_SCRATCH_DIR for temporary
+ *                                     files (generate-demos.js sets it).
  *
- * 使用方式：npm run create:tapes
+ * Usage: npm run create:tapes
  */
 
 const { writeFileSync, mkdirSync, existsSync } = require('fs');
@@ -20,33 +24,33 @@ function generatePromptBlock(entry, defaultWait, index) {
   const text = typeof entry === 'string' ? entry : entry.text;
   const wait = (typeof entry === 'object' && entry.responseWait) || defaultWait;
   const agentSelect = typeof entry === 'object' && entry.agentSelect;
-  const label = index != null ? `提示詞 ${index + 1}` : '執行提示詞';
+  const label = index != null ? `Prompt ${index + 1}` : 'Execute the prompt';
 
-  // 代理選擇：輸入 /agent，等待選擇器，向下鍵到代理，選擇
+  // Agent selection: type /agent, wait for picker, arrow down to agent, select
   if (agentSelect) {
     const arrowDown = (typeof entry === 'object' && entry.arrowDown) || 0;
-    const arrowBlock = arrowDown > 0 ? `向下 ${arrowDown}\nSleep 1s\n` : '';
-    return `# ${label} - 選擇 ${agentSelect} 代理
+    const arrowBlock = arrowDown > 0 ? `Down ${arrowDown}\nSleep 1s\n` : '';
+    return `# ${label} - Select ${agentSelect} agent
 Type "${text}"
 Sleep 1s
 Enter
 
-# 等待代理選擇器
+# Wait for agent picker
 Sleep 3s
 ${arrowBlock}Enter
 
-# 等待代理載入
+# Wait for agent to load
 Sleep ${wait}s`;
   }
 
-  // 如果提示詞以檔案參考 (@path) 結尾，則會開啟檔案選擇器。
-  // 在提交提示詞之前，需要額外的 Enter 來選擇檔案。
+  // If prompt ends with a file reference (@path), the file picker will be open.
+  // Need an extra Enter to select the file before submitting the prompt.
   const endsWithFileRef = /@\S+$/.test(text);
   const enterBlock = endsWithFileRef
     ? 'Enter\nSleep 1s\nEnter'
     : 'Enter';
 
-  // VHS Type 指令必須是單行；分割多行提示詞
+  // VHS Type command must be single-line; split multi-line prompts
   const lines = text.split('\n');
   let typeBlock;
   if (lines.length > 1) {
@@ -57,8 +61,8 @@ Sleep ${wait}s`;
     typeBlock = `Type "${text}"`;
   }
 
-  // 將回應等待分解成區塊，並帶有定期的隱藏觸發 (hidden nudges)。
-  // 隱藏的 空格+退格 會強制 copilot 的 TUI 捲動到輸入區域。
+  // Break response wait into chunks with periodic hidden nudges.
+  // A hidden space+backspace forces copilot's TUI to scroll to the input area.
   const nudgeInterval = 3;
   let waitBlock = '';
   let remaining = wait;
@@ -75,14 +79,38 @@ ${typeBlock}
 Sleep 2s
 ${enterBlock}
 
-# 等待回應 (帶有定期的觸發以保持輸入可見)
+# Wait for response (with periodic nudges to keep input visible)
 ${waitBlock}`;
 }
 
-function generateTapeContent(demo, settings) {
-  const s = { ...settings, ...demo }; // 允許每個示範進行覆寫
+// Setup commands run in the tape's shell before copilot starts. The commands
+// join with "&&", so a failed command skips the final "clear" and leaves its
+// error on screen.
+function generateSetupBlock(setup) {
+  if (!Array.isArray(setup) || setup.length === 0) {
+    return '';
+  }
 
-  // 從 "prompt" (單一) 或 "prompts" (陣列) 建立提示詞區塊
+  const command = [...setup, 'clear'].join(' && ');
+  // VHS strings have no escape character, so a single quote would end the string.
+  if (command.includes("'")) {
+    throw new Error(`Setup commands cannot contain single quotes: ${command}`);
+  }
+
+  return `# Setup (hidden from the recording)
+Hide
+Type@5ms '${command}'
+Enter
+Sleep 2s
+Show
+
+`;
+}
+
+function generateTapeContent(demo, settings) {
+  const s = { ...settings, ...demo }; // Allow per-demo overrides
+
+  // Build prompt blocks from either "prompt" (single) or "prompts" (array)
   let promptBlocks;
   if (demo.prompts && Array.isArray(demo.prompts)) {
     promptBlocks = demo.prompts
@@ -93,7 +121,7 @@ function generateTapeContent(demo, settings) {
   }
 
   return `# ${demo.chapter}: ${demo.description}
-# 從 demos.json 自動產生 - 真實 copilot 執行
+# Auto-generated from demos.json - Real copilot execution
 
 Output ${demo.name}.gif
 
@@ -107,31 +135,31 @@ Set Margin 10
 Set MarginFill "#282a36"
 Set Framerate ${s.framerate}
 
-# 人類打字速度
+# Human typing speed
 Set TypingSpeed ${s.typingSpeed}
 
-# 啟動 copilot
+${generateSetupBlock(demo.setup)}# Launch copilot
 Type "copilot"
 Enter
 
-# 等待 copilot 啟動
+# Wait for copilot to start
 Sleep ${s.startupWait}s
 
 ${promptBlocks}
 
-# 觸發 TUI 以捲動到輸入區域
+# Nudge TUI to scroll to input area
 Type " "
 Backspace
 Sleep ${s.exitWait}s
 
-# 乾淨退出
+# Exit cleanly
 Ctrl+C
 Sleep 1s
 `;
 }
 
-// 主程式
-console.log('📝 正在從 demos.json 建立 tape 檔案...\n');
+// Main
+console.log('📝 Creating tape files from demos.json...\n');
 
 let created = 0;
 
@@ -139,22 +167,22 @@ for (const demo of config.demos) {
   const assetsDir = join(rootDir, demo.chapter, 'assets');
   const tapePath = join(assetsDir, `${demo.name}.tape`);
 
-  // 確保圖片目錄存在
+  // Ensure assets directory exists
   if (!existsSync(assetsDir)) {
     mkdirSync(assetsDir, { recursive: true });
-    console.log(`  已建立：${demo.chapter}/assets/`);
+    console.log(`  Created: ${demo.chapter}/assets/`);
   }
 
-  // 產生 tape 內容
+  // Generate tape content
   const content = generateTapeContent(demo, config.settings);
 
-  // 寫入 tape 檔案
+  // Write tape file
   writeFileSync(tapePath, content);
   console.log(`  ✓ ${demo.chapter}/assets/${demo.name}.tape`);
   created++;
 }
 
 console.log(`\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`);
-console.log(`✓ 已建立 ${created} 個 tape 檔案`);
+console.log(`✓ Created ${created} tape file(s)`);
 console.log(`━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`);
-console.log(`\n下一步：npm run generate:vhs`);
+console.log(`\nNext: npm run generate:vhs`);

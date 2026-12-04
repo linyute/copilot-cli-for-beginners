@@ -14,120 +14,126 @@
     {
       "chapter": "00-quick-start",
       "name": "hello-demo",
-      "description": "向 Copilot 打招呼並探索它可以提供哪些幫助",
-      "prompt": "打個招呼並告訴我你可以提供哪些幫助"
+      "description": "Say hello to Copilot and explore what it can help with",
+      "prompt": "Say hello and tell me what you can help with"
     },
     {
       "chapter": "01-setup-and-first-steps",
       "name": "code-review-demo",
-      "description": "檢閱檔案的程式碼品質問題並建議改進方案",
-      "prompt": "檢閱 @samples/book-app-project/book_app.py 的程式碼品質問題並建議改進方案"
+      "description": "Review a file for code quality issues and suggest improvements",
+      "prompt": "Review @samples/book-app-project/book_app.py for code quality issues and suggest improvements"
     },
     {
       "chapter": "01-setup-and-first-steps",
       "name": "explain-code-demo",
-      "description": "以簡單的方式解釋 Python 檔案的功能",
-      "prompt": "以簡單的方式解釋 @samples/book-app-project/books.py 的功能"
+      "description": "Explain what a Python file does in simple terms",
+      "prompt": "Explain what @samples/book-app-project/books.py does in simple terms"
     },
     {
       "chapter": "01-setup-and-first-steps",
       "name": "generate-code-demo",
-      "description": "根據自然語言描述產生 Python 函式",
-      "responseWait": 35,
-      "prompt": "編寫一個 Python 函式，該函式接收書籍列表並回傳統計資訊：總數、已讀數量、未讀數量、最舊與最新的書籍"
+      "description": "Generate a Python function from a natural language description",
+      "responseWait": 60,
+      "prompt": "Write a Python function for a list of Book objects. Use book.read and book.year. Return the total, read and unread counts and the oldest and newest books by year. Handle an empty list. Show only the function. Do not run commands or edit files."
     },
     {
       "chapter": "02-context-conversations",
       "name": "file-context-demo",
-      "description": "使用 @file 詢問特定的檔案",
-      "prompt": "@samples/book-app-project/utils.py 的功能為何？請簡短總結。"
+      "description": "Use @file to ask about a specific file",
+      "prompt": "What does @samples/book-app-project/utils.py do? Summarize briefly."
     },
     {
       "chapter": "02-context-conversations",
       "name": "multi-file-demo",
-      "description": "參考多個檔案以了解資料流程",
-      "prompt": "比較 @samples/book-app-project/book_app.py 與 @samples/book-app-project/books.py - 它們如何協作？資料流程為何？"
+      "description": "Reference multiple files to understand data flow",
+      "prompt": "Compare @samples/book-app-project/book_app.py and @samples/book-app-project/books.py - how do they work together? What's the data flow?"
     },
     {
       "chapter": "02-context-conversations",
       "name": "multi-turn-demo",
-      "description": "建立在先前情境上的多輪對話",
+      "description": "Multi-turn conversation building on previous context",
       "prompts": [
-        "@samples/book-app-project/ 請給我這個專案的概觀",
-        "主要的程式碼品質問題有哪些？",
-        { "text": "我應該先修復哪個問題？並示範如何操作？", "responseWait": 45 }
+        "@samples/book-app-project/ Give me an overview of this project",
+        "What are the main code quality issues?",
+        { "text": "Which issue should I fix first? Show a short example of the fix, but do not edit files or run commands.", "responseWait": 75 }
       ]
     },
     {
       "chapter": "03-development-workflows",
       "name": "code-review-demo",
-      "description": "流程 1：程式碼檢閱 - 檢閱檔案的程式碼品質",
-      "responseWait": 30,
-      "prompt": "檢閱 @samples/book-app-project/book_app.py 的程式碼品質"
+      "description": "Workflow 1: Code Review - review a file for code quality",
+      "responseWait": 60,
+      "prompt": "Review @samples/book-app-project/book_app.py for code quality"
     },
     {
       "chapter": "03-development-workflows",
       "name": "refactor-demo",
-      "description": "流程 2：重構 - 將指令處理重構為字典派送模式",
+      "description": "Workflow 2: Refactoring - refactor command handling to dictionary dispatch",
       "responseWait": 60,
-      "prompt": "@samples/book-app-project/book_app.py 將指令處理重構為使用字典派送模式，而不是 if/elif 鏈"
+      "prompt": "@samples/book-app-project/book_app.py Refactor the command handling to use a dictionary dispatch pattern instead of if/elif chains"
     },
     {
       "chapter": "03-development-workflows",
       "name": "fix-bug-demo",
-      "description": "流程 3：除錯 - 針對搜尋問題進行除錯",
+      "description": "Workflow 3: Debugging - debug a search issue",
       "responseWait": 60,
-      "prompt": "@samples/book-app-buggy/books_buggy.py 使用者回報搜尋 'The Hobbit' 沒有結果，即使它在資料中。請除錯原因。"
+      "prompt": "@samples/book-app-buggy/books_buggy.py Users report that searching for 'The Hobbit' returns no results even though it's in the data. Debug why."
     },
     {
       "chapter": "03-development-workflows",
       "name": "test-gen-demo",
-      "description": "流程 4：測試產生 - 產生完整的 pytest 測試",
+      "description": "Workflow 4: Test Generation - generate comprehensive pytest tests",
       "responseWait": 60,
-      "prompt": "@samples/book-app-project/books.py 產生完整的 pytest 測試。包含以下測試：新增書籍、移除書籍、按標題尋找、按作者尋找、標記為已讀、空資料的邊緣案例"
+      "prompt": "@samples/book-app-project/books.py Generate comprehensive pytest tests. Include tests for: Adding books, Removing books, Finding by title, Finding by author, Marking as read, Edge cases with empty data"
     },
     {
       "chapter": "03-development-workflows",
       "name": "git-integration-demo",
-      "description": "流程 5：Git 整合 - 產生符合慣例的提交訊息",
+      "description": "Workflow 5: Git Integration - generate a conventional commit message",
       "responseWait": 30,
-      "prompt": "為此產生符合慣例的提交訊息：$(git diff --staged)"
+      "setup": [
+        "export GIT_INDEX_FILE=${DEMO_SCRATCH_DIR:-$(mktemp -d)}/staged-index",
+        "git read-tree HEAD",
+        "git apply --cached .github/scripts/demo-fixtures/partial-author-search.patch"
+      ],
+      "prompt": "Generate a conventional commit message for: $(git diff --staged)"
     },
     {
       "chapter": "04-agents-custom-instructions",
       "name": "python-reviewer-demo",
-      "description": "基於代理的 Python 程式碼檢閱，包含類型提示、錯誤處理與 PEP 8 合規性",
-      "prompt": "作為 Python 程式碼品質專家，檢閱 @samples/book-app-project/books.py 的類型提示、錯誤處理與 PEP 8 合規性"
+      "description": "Agent-based Python code review for type hints, error handling, and PEP 8",
+      "responseWait": 60,
+      "prompt": "As a Python code quality expert, review @samples/book-app-project/books.py for type hints, error handling, and PEP 8 compliance"
     },
     {
       "chapter": "05-skills",
       "name": "list-skills-demo",
-      "description": "列出可用的斜線指令與技能",
+      "description": "List available slash commands and skills",
       "responseWait": 25,
-      "prompt": "有哪些可用的斜線指令與技能？請列出主要的幾個。"
+      "prompt": "What slash commands and skills are available? List the main ones."
     },
     {
       "chapter": "05-skills",
       "name": "skill-trigger-demo",
-      "description": "Copilot 偵測並觸發相符的技能",
+      "description": "Copilot detects and triggers a matching skill",
       "responseWait": 120,
-      "prompt": "檢查書籍收藏程式碼的品質問題"
+      "prompt": "Check the book collection code for quality issues"
     },
     {
       "chapter": "06-mcp-servers",
       "name": "mcp-status-demo",
-      "description": "使用 /mcp show 檢查已連線的 MCP 伺服器",
+      "description": "Check connected MCP servers with /mcp show",
       "responseWait": 25,
       "prompt": "/mcp show"
     },
     {
       "chapter": "06-mcp-servers",
       "name": "mcp-workflow-demo",
-      "description": "包含問題與程式碼分析的多步驟 MCP 流程",
+      "description": "Multi-step MCP workflow with repository files and code analysis",
       "prompts": [
-        "列出此儲存庫中的未結案問題",
-        { "text": "@samples/book-app-project/books.py 哪部分程式碼負責處理搜尋功能？", "responseWait": 20 },
-        { "text": "根據程式碼，針對搜尋功能建議改進方案", "responseWait": 30 }
+        "Use the GitHub MCP server to list the files in samples/book-app-project",
+        { "text": "@samples/book-app-project/books.py What code handles the search functionality?", "responseWait": 20 },
+        { "text": "Based on the code, suggest improvements for the search feature", "responseWait": 30 }
       ]
     }
   ]

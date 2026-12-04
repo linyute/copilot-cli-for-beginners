@@ -169,8 +169,9 @@ copilot
 需要一個平時可能需要花 15 分鐘 Google 的函式嗎？仍在你的階段中：
 
 ```
-> Write a Python function that takes a list of books and returns statistics: 
-  total count, number read, number unread, oldest and newest book
+> Write a Python function for a list of Book objects. Use book.read and book.year.
+  Return the total, read and unread counts and the oldest and newest books by year.
+  Handle an empty list. Show only the function. Do not run commands or edit files.
 ```
 
 ---
@@ -435,6 +436,7 @@ copilot --allow-all -p "Review @myfile.py for issues"
 
 | 指令 | 功能 |
 |---------|--------------|
+| `/code` | 在 VS Code 中開啟目前工作階段（需要已安裝 VS Code） |
 | `/diff` | 檢閱目前目錄中的變更 |
 | `/pr` | 操作目前分支的提取要求 |
 | `/research` | 使用 GitHub 和網頁來源執行深入研究調查 |
@@ -729,7 +731,7 @@ Copilot CLI 會顯示一個連結並提供 QR 碼。打開該連結（手機或�
 <summary>💡 提示 (點擊展開)</summary>
 
 **可以嘗試的範例提示：**
-```bash
+```
 > @samples/book-app-project/utils.py What does each function in this file do?
 > Add validation to get_user_choice() so it handles empty input and non-numeric entries
 > What happens if get_book_details() receives an empty string for the title? Add guards for that.

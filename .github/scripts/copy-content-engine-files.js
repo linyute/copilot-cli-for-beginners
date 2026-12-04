@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 /**
- * 複製 CSE 內容引擎所需的課程內容子集。
+ * Copy the course content subset required by the CSE content engine.
  *
- * 用法：
+ * Usage:
  *   npm run copy:content-engine
  *
- * 選用：
+ * Optional:
  *   CONTENT_ENGINE_DESTINATION_ROOT=/path/to/cse-content-engine/content/learning-pathways/copilot-cli-for-beginners npm run copy:content-engine
  */
 
@@ -34,43 +34,43 @@ const contentEngineSchema = {
   properties: {
     aliases: {
       type: 'array',
-      description: '重新導向至此項目的相對路徑',
+      description: 'Relative paths to redirect to this item',
       items: {
         type: 'string',
-        description: '重新導向至此項目的相對路徑',
+        description: 'A relative path to redirect to this item',
       },
     },
     audience: {
       type: 'string',
-      description: '此指南的目標對象',
+      description: 'The intended audience for the guide',
     },
     description: {
       type: 'string',
-      description: '此項目的簡短說明',
+      description: 'A brief description of the item',
     },
     icon: {
       type: 'string',
-      description: '代表此項目的圖示',
+      description: 'An icon to represent the item',
     },
     id: {
       type: 'string',
-      description: '此指南的唯一識別碼',
+      description: 'A unique identifier for the guide',
     },
     params: {
       type: 'object',
-      description: '不影響呈現的彈性參數',
+      description: "Flexible parameters that don't affect presentation",
     },
     slug: {
       type: 'string',
-      description: 'kebab-case 識別碼',
+      description: 'A kebab-case identifier',
     },
     title: {
       type: 'string',
-      description: '此項目的顯示名稱',
+      description: 'The display name of the item',
     },
     weight: {
       type: 'integer',
-      description: '顯示此項目的順序',
+      description: 'The order to display the item in',
     },
   },
   required: ['title', 'description', 'weight'],
@@ -88,24 +88,24 @@ function fail(message) {
 
 function ensureSafeDestination() {
   if (!existsSync(destinationParent)) {
-    fail(`目的端父目錄不存在：${destinationParent}`);
+    fail(`Destination parent does not exist: ${destinationParent}`);
   }
 
   const resolvedSource = resolve(sourceRoot);
   const resolvedDestination = resolve(destinationRoot);
 
   if (resolvedSource === resolvedDestination) {
-    fail('目的端不能是來源儲存庫根目錄。');
+    fail('Destination cannot be the source repository root.');
   }
 
   if (resolvedDestination.startsWith(`${resolvedSource}/`)) {
-    fail('目的端不能在來源儲存庫內。');
+    fail('Destination cannot be inside the source repository.');
   }
 }
 
 function resetDestination() {
   rmSync(destinationRoot, { recursive: true, force: true });
-  log(`已清除 ${destinationRoot}`);
+  log(`Cleared ${destinationRoot}`);
 }
 
 function copyFile(sourcePath, destinationPath) {
@@ -117,7 +117,7 @@ function copyFile(sourcePath, destinationPath) {
     cpSync(sourcePath, destinationPath);
   }
 
-  log(`已複製 ${relative(sourceRoot, sourcePath)} -> ${relative(destinationRoot, destinationPath)}`);
+  log(`Copied ${relative(sourceRoot, sourcePath)} -> ${relative(destinationRoot, destinationPath)}`);
 }
 
 function prepareMarkdownForContentEngine(sourcePath) {
@@ -138,7 +138,6 @@ function getMarkdownFrontmatter(markdown) {
   return (hiddenFrontmatter ?? visibleFrontmatter)?.replace(/\r\n/g, '\n');
 }
 
-// 取得 frontmatter 欄位
 function getFrontmatterField(frontmatter, field) {
   return frontmatter.match(new RegExp(`^${field}:.*$`, 'm'))?.[0];
 }
@@ -148,7 +147,7 @@ function writeIndexFromReadme(sourceReadmePath, destinationDirectory, extraField
   const frontmatter = getMarkdownFrontmatter(markdown);
 
   if (!frontmatter) {
-    fail(`無法建立 index.yml，因為 ${relative(sourceRoot, sourceReadmePath)} 沒有 frontmatter。`);
+    fail(`Cannot create index.yml because ${relative(sourceRoot, sourceReadmePath)} has no frontmatter.`);
   }
 
   const indexFields = ['title', 'description', 'slug', 'weight', 'icon']
@@ -157,30 +156,29 @@ function writeIndexFromReadme(sourceReadmePath, destinationDirectory, extraField
   indexFields.push(...extraFields);
 
   if (indexFields.length === 0) {
-    fail(`無法建立 index.yml，因為 ${relative(sourceRoot, sourceReadmePath)} 沒有 index metadata。`);
+    fail(`Cannot create index.yml because ${relative(sourceRoot, sourceReadmePath)} has no index metadata.`);
   }
 
   mkdirSync(destinationDirectory, { recursive: true });
   writeFileSync(join(destinationDirectory, 'index.yml'), `${indexFields.join('\n')}\n`, 'utf8');
-  log(`已產生 ${relative(destinationRoot, join(destinationDirectory, 'index.yml'))}`);
+  log(`Generated ${relative(destinationRoot, join(destinationDirectory, 'index.yml'))}`);
 }
 
 function writeContentEngineSchema() {
   const destinationPath = join(destinationRoot, 'schema.json');
   writeFileSync(destinationPath, `${JSON.stringify(contentEngineSchema, null, 2)}\n`, 'utf8');
-  log(`已產生 ${relative(destinationRoot, destinationPath)}`);
+  log(`Generated ${relative(destinationRoot, destinationPath)}`);
 }
 
 function copyDirectory(sourcePath, destinationPath) {
   if (!existsSync(sourcePath)) {
-    fail(`需要的目錄不存在：${relative(sourceRoot, sourcePath)}`);
+    fail(`Required directory does not exist: ${relative(sourceRoot, sourcePath)}`);
   }
 
   cpSync(sourcePath, destinationPath, { recursive: true });
-  log(`已複製 ${relative(sourceRoot, sourcePath)}/ -> ${relative(destinationRoot, destinationPath)}/`);
+  log(`Copied ${relative(sourceRoot, sourcePath)}/ -> ${relative(destinationRoot, destinationPath)}/`);
 }
 
-// 取得章節資料夾
 function getChapterFolders() {
   return readdirSync(sourceRoot)
     .filter((entry) => /^0[0-7]-/.test(entry))
@@ -227,7 +225,7 @@ function copyAppendices() {
   const destinationAppendices = join(destinationRoot, 'appendices');
 
   if (!existsSync(sourceAppendices)) {
-    fail('需要的 appendices 目錄不存在。');
+    fail('Required appendices directory does not exist.');
   }
 
   writeIndexFromReadme(join(sourceAppendices, 'README.md'), destinationAppendices);
@@ -238,7 +236,7 @@ function copyAppendices() {
 }
 
 function copyCourseContent() {
-  console.log(`正在將課程內容覆蓋至：\n${destinationRoot}\n`);
+  console.log(`Overlaying course content into:\n${destinationRoot}\n`);
 
   mkdirSync(destinationRoot, { recursive: true });
 
@@ -311,10 +309,10 @@ function validateMarkdownImagePaths() {
   }
 
   if (brokenLinks.length > 0) {
-    fail(`複製的 Markdown 圖片參照損壞：\n${brokenLinks.join('\n')}`);
+    fail(`Broken copied Markdown image references:\n${brokenLinks.join('\n')}`);
   }
 
-  console.log('\n驗證通過：所有複製的 Markdown 圖片參照皆已解析。');
+  console.log('\nValidation passed: all copied Markdown image references resolve.');
 }
 
 function validateMarkdownFrontmatter() {
@@ -327,7 +325,7 @@ function validateMarkdownFrontmatter() {
     const relativePath = relative(destinationRoot, markdownFile);
 
     if (!frontmatter) {
-      missingFrontmatter.push(`${relativePath}: 遺失 frontmatter`);
+      missingFrontmatter.push(`${relativePath}: missing frontmatter`);
       continue;
     }
 
@@ -336,15 +334,15 @@ function validateMarkdownFrontmatter() {
     );
 
     if (missingFields.length > 0) {
-      missingFrontmatter.push(`${relativePath}: 遺失 ${missingFields.join(', ')}`);
+      missingFrontmatter.push(`${relativePath}: missing ${missingFields.join(', ')}`);
     }
   }
 
   if (missingFrontmatter.length > 0) {
-    fail(`複製的 Markdown frontmatter 不符合 schema 需求：\n${missingFrontmatter.join('\n')}`);
+    fail(`Copied Markdown frontmatter does not match schema requirements:\n${missingFrontmatter.join('\n')}`);
   }
 
-  console.log('驗證通過：複製的 Markdown frontmatter 包含必要的 schema 欄位。');
+  console.log('Validation passed: copied Markdown frontmatter includes required schema fields.');
 }
 
 ensureSafeDestination();
@@ -352,4 +350,4 @@ resetDestination();
 copyCourseContent();
 validateMarkdownFrontmatter();
 validateMarkdownImagePaths();
-console.log('\n完成。');
+console.log('\nDone.');

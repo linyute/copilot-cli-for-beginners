@@ -1,112 +1,209 @@
 #!/usr/bin/env node
 /**
- * 從 .tape 檔案產生課程示範 GIF
+ * Generate course demo GIFs from .tape files
  *
- * 此腳本會尋找 [chapter]/assets/ 資料夾中所有的 .tape 檔案，並執行 VHS
- * 來產生 GIF。VHS 在專案根目錄執行，以便提示詞中的 @file 參考
- * 能正確解析。
+ * This script finds all .tape files in [chapter]/assets/ folders and runs VHS
+ * to generate GIFs. VHS is run from the project root so that @file references
+ * in prompts resolve correctly. Each recording uses a clean, temporary
+ * COPILOT_HOME, so your personal skills, agents, plugins, hooks, MCP servers,
+ * Copilot Connectors, and saved memories do not appear in the GIFs.
  *
- * 使用方式：
- *   npm run generate:vhs                          # 所有章節，5 個並行
- *   npm run generate:vhs -- --chapter 03          # 僅第 03 章
+ * The script also checks every GIF after recording:
+ *   - A GIF that shows the promo banner of Copilot CLI ("Discover <model> ...
+ *     50% off right now") is recorded again, up to 3 attempts in total.
+ *   - Every stretch of unchanged screen is shortened to 4 seconds, so a fixed
+ *     response wait does not leave a frozen screen at the end of the GIF.
+ *
+ * Usage:
+ *   npm run generate:vhs                          # all chapters, 5 concurrent
+ *   npm run generate:vhs -- --chapter 03          # only chapter 03
  *   npm run generate:vhs -- --chapter 03 --chapter 05
- *   npm run generate:vhs -- --file path/to/demo.tape  # 單一 tape 檔案
- *   npm run generate:vhs -- --concurrency 3       # 限制一次 3 個
+ *   npm run generate:vhs -- --file path/to/demo.tape  # single tape file
+ *   npm run generate:vhs -- --concurrency 3       # limit to 3 at a time
+ *   npm run generate:vhs -- --model claude-sonnet-5.5  # use another model
  *
- * 需求：
+ * Every recording uses Copilot Fusion (--model fusion) unless --model sets
+ * another model.
+ *
+ * Requirements:
  *   - VHS: brew install vhs
+ *   - ffmpeg, tesseract, gifsicle: brew install ffmpeg tesseract gifsicle
+ *   - Copilot CLI signed in (copilot login, or GH_TOKEN set)
  */
 
-const { exec, execSync } = require('child_process');
-const { readdirSync, statSync, existsSync, readFileSync, renameSync, writeFileSync, chmodSync, mkdirSync, rmSync } = require('fs');
-const { join, relative, dirname } = require('path');
+const { execFile, execSync } = require('child_process');
+const { promisify } = require('util');
+const { readdirSync, statSync, existsSync, readFileSync, copyFileSync, writeFileSync, chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync } = require('fs');
+const { homedir, tmpdir } = require('os');
+const { join, relative, dirname, basename } = require('path');
+const { findPromoBanner, trimStaticFrames, MAX_STATIC_SECONDS } = require('./gif-utils');
+
+const execFileAsync = promisify(execFile);
 
 const rootDir = join(__dirname, '..', '..');
-const homeDir = require('os').homedir();
-const copilotConfigPath = join(homeDir, '.copilot', 'config.json');
-// 個人代理存放在 ~/.copilot/agents 和 ~/.claude/agents
-const personalAgentsDirs = [
-  { dir: join(homeDir, '.copilot', 'agents'), backup: join(homeDir, '.copilot', 'agents.recording-bak') },
-  { dir: join(homeDir, '.claude', 'agents'), backup: join(homeDir, '.claude', 'agents.recording-bak') }
-];
+const realCopilotHome = process.env.COPILOT_HOME || join(homedir(), '.copilot');
 
-// 確保啟用了串流模式 (streamer mode)，以便錄製時不會顯示模型名稱或配額
-function enableStreamerMode() {
+// Total attempts for a demo whose GIF shows the promo banner
+const MAX_ATTEMPTS = 3;
+
+// The model of every recording. "fusion" selects Copilot Fusion.
+const DEFAULT_MODEL = 'fusion';
+
+// Reads a JSON file that Copilot CLI writes. These files start with "//" comment
+// lines, so the comments are removed before parsing.
+function readCommentedJson(file) {
+  const lines = readFileSync(file, 'utf8').split('\n');
+  return {
+    comments: lines.filter(line => line.trim().startsWith('//')),
+    data: JSON.parse(lines.filter(line => !line.trim().startsWith('//')).join('\n'))
+  };
+}
+
+// Read only the sign-in state (no tokens) from the real Copilot config, so a
+// recording stays signed in when you used `copilot login`. Without it, copilot
+// reads GH_TOKEN, GITHUB_TOKEN, or COPILOT_GITHUB_TOKEN.
+function readLoginState() {
   try {
-    const config = JSON.parse(readFileSync(copilotConfigPath, 'utf8'));
-    const wasOn = config.streamer_mode || false;
-    config.streamer_mode = true;
-    delete config.on_air_mode;
-    writeFileSync(copilotConfigPath, JSON.stringify(config, null, 2) + '\n');
-    console.log(`🔴 串流模式：${wasOn ? '已啟用' : '啟用中'}`);
-    return { wasOn };
+    const { loggedInUsers, lastLoggedInUser } = readCommentedJson(join(realCopilotHome, 'config.json')).data;
+    return { loggedInUsers, lastLoggedInUser };
   } catch (e) {
-    console.warn('⚠ 無法讀取 copilot 設定，串流模式未驗證');
+    return {};
+  }
+}
+
+// Every recording runs in its own throwaway COPILOT_HOME, so it starts like a
+// new learner's install: no personal skills, agents, plugins, hooks, or MCP
+// servers, and no leftover state from earlier recordings or sessions.
+function createRecordingHome(loginState) {
+  const dir = mkdtempSync(join(tmpdir(), 'copilot-recording-'));
+  // Streamer mode hides quota details. Auto-update off keeps the CLI version
+  // the same for the whole batch. Connectors and memory off keep account-level
+  // data (such as a Slack connector or saved memories) out of the recordings,
+  // and stop the recordings from saving new memories. Reasoning off keeps the
+  // long reasoning summaries of some models (Copilot Fusion can pick one) off
+  // the screen, so the GIF shows the answer instead. The footer settings hide
+  // details of the recording machine (directory, branch, pull request, CI,
+  // and username), which are not course content.
+  const settings = {
+    streamerMode: true,
+    autoUpdate: false,
+    connectors: false,
+    memory: false,
+    showReasoning: false,
+    footer: {
+      showDirectory: false,
+      showBranch: false,
+      showPullRequest: false,
+      showCiStatus: false,
+      showUsername: false,
+      showQuota: false
+    }
+  };
+  writeFileSync(join(dir, 'settings.json'), JSON.stringify(settings, null, 2) + '\n');
+  writeFileSync(join(dir, 'config.json'), JSON.stringify({
+    ...loginState,
+    // Skips the "Confirm folder trust" prompt (permission flags do not skip it)
+    trustedFolders: [realpathSync(rootDir)],
+    // Uses the features that learners get (the --model option sets the model)
+    staff: false
+  }, null, 2) + '\n');
+  return dir;
+}
+
+// Copilot CLI turns on its promo banner (the "Discover <model> ... 50% off right
+// now" text in the start screen) with an experiment flag from the GitHub servers.
+// The CLI saves its flags in a cache folder (COPILOT_CACHE_HOME), and no setting
+// turns this one off. The recordings share one temporary cache folder. A start-up
+// of the CLI fills it, and then the script turns the flag off in it. The banner is
+// a promotion, not course content.
+const PROMO_FLAG = 'copilot_cli_changeboarding_model_nudge';
+
+// Turns the promo flag off in the cache. Returns the number of cache entries that
+// changed, or null if the cache cannot be read or has no experiment data.
+function disablePromoFlag(cacheDir) {
+  const file = join(cacheDir, 'exp-cache.json');
+  try {
+    const { comments, data } = readCommentedJson(file);
+    if (!data.expAssignmentsCache) return null;
+    let changed = 0;
+    for (const entry of Object.values(data.expAssignmentsCache || {})) {
+      for (const config of (entry.response && entry.response.Configs) || []) {
+        if (config.Parameters && config.Parameters[PROMO_FLAG] === true) {
+          config.Parameters[PROMO_FLAG] = false;
+          changed++;
+        }
+      }
+    }
+    if (changed > 0) {
+      writeFileSync(file, [...comments, JSON.stringify(data, null, 2)].join('\n') + '\n');
+    }
+    return changed;
+  } catch (e) {
     return null;
   }
 }
 
-// 將串流模式還原至其原始狀態
-function restoreStreamerMode(state) {
-  if (state && !state.wasOn) {
-    try {
-      const config = JSON.parse(readFileSync(copilotConfigPath, 'utf8'));
-      config.streamer_mode = false;
-      writeFileSync(copilotConfigPath, JSON.stringify(config, null, 2) + '\n');
-      console.log('🔴 串流模式：已還原為關閉');
-    } catch (e) { /* 忽略 */ }
+// Runs VHS once on a tape file, in a fresh COPILOT_HOME and the shared cache folder.
+// A tape can store temporary files in $DEMO_SCRATCH_DIR. This folder is the fresh
+// COPILOT_HOME, so it is deleted after the recording.
+// Rejects when VHS fails, but the GIF can still exist.
+async function runVhsOnce(tapeFile, gifPath, { wrappedPath, loginState, cacheDir }) {
+  const recordingHome = createRecordingHome(loginState);
+  try {
+    await execFileAsync('vhs', [tapeFile, '--output', gifPath, '--quiet'], {
+      cwd: rootDir,
+      timeout: 600000,
+      env: {
+        ...process.env,
+        PATH: wrappedPath,
+        COPILOT_HOME: recordingHome,
+        COPILOT_CACHE_HOME: cacheDir,
+        DEMO_SCRATCH_DIR: recordingHome
+      }
+    });
+  } finally {
+    rmSync(recordingHome, { recursive: true, force: true });
   }
 }
 
-// 隱藏個人代理，讓 /agent 選擇器中僅顯示課程代理
-function hidePersonalAgents() {
-  const hidden = [];
-  for (const { dir, backup } of personalAgentsDirs) {
-    try {
-      // 還原先前中斷執行留下的舊備份
-      if (!existsSync(dir) && existsSync(backup)) {
-        renameSync(backup, dir);
-        console.log(`👤 已還原舊備份：${backup}`);
-      }
-      if (existsSync(dir)) {
-        renameSync(dir, backup);
-        hidden.push({ dir, backup });
-      }
-    } catch (e) {
-      console.warn(`⚠ 無法隱藏 ${dir}：`, e.message);
-    }
+// Starts Copilot CLI once with the recording setup, so it saves its experiment
+// flags in the cache folder, and then turns the promo flag off.
+async function prepareExperimentCache(context) {
+  const tapeFile = join(context.cacheDir, 'prepare.tape');
+  writeFileSync(tapeFile, [
+    'Output prepare.gif',
+    'Set FontSize 18',
+    'Set Width 1000',
+    'Set Height 600',
+    'Type "copilot"',
+    'Enter',
+    'Sleep 9s',
+    'Ctrl+C',
+    'Sleep 1s',
+    'Ctrl+C',
+    'Sleep 1s'
+  ].join('\n') + '\n');
+
+  try {
+    await runVhsOnce(tapeFile, join(context.cacheDir, 'prepare.gif'), context);
+  } catch (e) {
+    console.log(`  ⚠ The start-up run failed: ${String(e.message).split('\n')[0]}`);
   }
-  if (hidden.length > 0) {
-    console.log(`👤 個人代理：已隱藏 (${hidden.length} 個位置)`);
+
+  const changed = disablePromoFlag(context.cacheDir);
+  if (changed === null) {
+    console.log('  ⚠ Could not turn off the promo banner. A GIF that shows it is recorded again.');
+  } else {
+    console.log(changed > 0 ? '  ✓ Promo banner turned off' : '  ✓ The promo banner is not enabled');
   }
-  return hidden;
 }
 
-// 將個人代理還原至其原始位置
-function restorePersonalAgents(hidden) {
-  if (!hidden || hidden.length === 0) return;
-  for (const { dir, backup } of hidden) {
-    try {
-      if (existsSync(backup)) {
-        // Copilot 可能在錄製期間重新建立代理目錄 - 先將其移除
-        if (existsSync(dir)) {
-          rmSync(dir, { recursive: true });
-        }
-        renameSync(backup, dir);
-      }
-    } catch (e) {
-      console.warn(`⚠ 無法還原 ${dir}：`, e.message);
-      console.warn(`  手動修復：mv "${backup}" "${dir}"`);
-    }
-  }
-  console.log(`👤 個人代理：已還原 (${hidden.length} 個位置)`);
-}
-
-// 解析 CLI 參數
+// Parse CLI args
 const args = process.argv.slice(2);
 const chapters = [];
 const files = [];
 let concurrency = 5;
+let model = DEFAULT_MODEL;
 
 for (let i = 0; i < args.length; i++) {
   if (args[i] === '--chapter' && args[i + 1]) {
@@ -115,27 +212,40 @@ for (let i = 0; i < args.length; i++) {
     files.push(args[++i]);
   } else if (args[i] === '--concurrency' && args[i + 1]) {
     concurrency = parseInt(args[++i], 10);
+  } else if (args[i] === '--model' && args[i + 1]) {
+    model = args[++i];
   }
 }
 
-// 建立一個注入 --yolo 和 --allow-all-paths 的包裝腳本 (wrapper script)，
-// 讓 copilot 能以非互動方式執行。tape 僅輸入 "copilot" 以保持錄製畫面簡潔，
-// 但包裝腳本會在幕後增加旗標。
+// Create a wrapper script that injects permission rules and --model so copilot
+// runs without approval prompts and with the same model in every GIF. The tape
+// just types "copilot", which looks clean in the recording, but the wrapper adds
+// flags behind the scenes. The wrapper uses --allow-tool rules instead of --yolo,
+// because --yolo shows an "Allow All" label that learners do not see by default.
 const wrapperDir = join(rootDir, '.vhs-wrapper');
+const PERMISSION_FLAGS = [
+  '--allow-tool=shell',
+  '--allow-tool=write',
+  '--allow-tool=read',
+  '--allow-tool=url',
+  '--allow-tool=github-mcp-server',
+  '--allow-all-paths',
+  '--allow-all-urls'
+].join(' ');
 function setupCopilotWrapper() {
   const realCopilot = execSync('which copilot', { encoding: 'utf8' }).trim();
   mkdirSync(wrapperDir, { recursive: true });
   const wrapperPath = join(wrapperDir, 'copilot');
-  writeFileSync(wrapperPath, `#!/bin/bash\nexec "${realCopilot}" --yolo --allow-all-paths "$@"\n`);
+  writeFileSync(wrapperPath, `#!/bin/bash\nexec "${realCopilot}" ${PERMISSION_FLAGS} --model=${model} "$@"\n`);
   chmodSync(wrapperPath, '755');
   return `${wrapperDir}:${process.env.PATH}`;
 }
 
 function cleanupCopilotWrapper() {
-  try { rmSync(wrapperDir, { recursive: true }); } catch (e) { /* 忽略 */ }
+  try { rmSync(wrapperDir, { recursive: true }); } catch (e) { /* ignore */ }
 }
 
-// 尋找 [chapter]/assets/ 資料夾中所有的 .tape 檔案
+// Find all .tape files in [chapter]/assets/ folders
 function findTapeFiles(dir, chapterFilter) {
   const tapeFiles = [];
 
@@ -145,7 +255,7 @@ function findTapeFiles(dir, chapterFilter) {
     const stat = statSync(fullPath);
 
     if (stat.isDirectory() && !entry.startsWith('.') && entry !== 'node_modules') {
-      // 如果有指定章節過濾，則套用
+      // Apply chapter filter if specified
       if (chapterFilter.length > 0) {
         const matches = chapterFilter.some(ch => entry.startsWith(ch) || entry.includes(ch));
         if (!matches) continue;
@@ -161,7 +271,7 @@ function findTapeFiles(dir, chapterFilter) {
             }
           }
         } catch (e) {
-          // 無法讀取圖片資料夾，跳過
+          // Can't read assets folder, skip
         }
       }
     }
@@ -170,53 +280,88 @@ function findTapeFiles(dir, chapterFilter) {
   return tapeFiles;
 }
 
-// 從 tape 檔案中擷取輸出檔名
+// Extract output filename from tape file
 function getOutputFilename(tapeFilePath) {
   const content = readFileSync(tapeFilePath, 'utf8');
   const match = content.match(/^Output\s+(\S+)/m);
   return match ? match[1] : null;
 }
 
-// 執行單一 VHS 錄製並回傳 Promise
-function runVhs(tapeFile, wrappedPath) {
-  const relativePath = relative(rootDir, tapeFile);
-  const assetsDir = dirname(tapeFile);
-  const outputFilename = getOutputFilename(tapeFile);
-
-  return new Promise((resolve) => {
-    const startTime = Date.now();
-
-    exec(`vhs ${relativePath}`, {
-      cwd: rootDir,
-      timeout: 600000,
-      env: { ...process.env, PATH: wrappedPath }
-    }, (error) => {
-      const elapsed = ((Date.now() - startTime) / 1000).toFixed(0);
-
-      // 如果 GIF 已建立，不論 VHS 退出是否為零，一律移動 GIF
-      let gifCreated = false;
-      if (outputFilename) {
-        const generatedPath = join(rootDir, outputFilename);
-        const targetPath = join(assetsDir, outputFilename);
-        if (existsSync(generatedPath) && generatedPath !== targetPath) {
-          renameSync(generatedPath, targetPath);
-          gifCreated = true;
-        }
-      }
-
-      if (error && !gifCreated) {
-        console.log(`  ✗ ${relativePath} (${elapsed}s) - ${error.message}`);
-        resolve({ success: false, path: relativePath });
-        return;
-      }
-
-      console.log(`  ✓ ${relativePath} (${elapsed}s)`);
-      resolve({ success: true, path: relativePath });
-    });
-  });
+// Looks for the promo banner in the GIF. A failed check is reported but does not stop the batch.
+async function checkForPromo(relativePath, gifPath) {
+  try {
+    return await findPromoBanner(gifPath);
+  } catch (e) {
+    console.log(`  ⚠ ${relativePath}: could not check for the promo banner - ${String(e.message).split('\n')[0]}`);
+    return null;
+  }
 }
 
-// 以並行限制執行工作
+// Record a single demo. A GIF that shows the promo banner is recorded again, and
+// the finished GIF gets its static ending shortened.
+async function runVhs(tapeFile, context) {
+  const relativePath = relative(rootDir, tapeFile);
+  const outputFilename = getOutputFilename(tapeFile) || `${basename(tapeFile, '.tape')}.gif`;
+  const targetPath = join(dirname(tapeFile), outputFilename);
+  // Two chapters can use the same Output name, so every attempt records to a
+  // temporary folder first
+  const workDir = mkdtempSync(join(tmpdir(), 'copilot-recording-gif-'));
+  const startTime = Date.now();
+
+  try {
+    let attempts = 0;
+    let gifPath = null;
+    let error = null;
+    let promo = null;
+
+    while (attempts < MAX_ATTEMPTS) {
+      attempts++;
+      const attemptPath = join(workDir, `attempt-${attempts}.gif`);
+      error = null;
+      try {
+        await runVhsOnce(relativePath, attemptPath, context);
+      } catch (e) {
+        error = e;
+      }
+
+      // A GIF counts as recorded even if VHS exited non-zero. If VHS made no GIF,
+      // the script keeps the GIF of an earlier attempt, if there is one.
+      if (!existsSync(attemptPath)) break;
+      gifPath = attemptPath;
+      promo = await checkForPromo(relativePath, attemptPath);
+      if (!promo) break;
+      disablePromoFlag(context.cacheDir);
+    }
+
+    if (!gifPath) {
+      const elapsed = ((Date.now() - startTime) / 1000).toFixed(0);
+      console.log(`  ✗ ${relativePath} (${elapsed}s) - ${error ? error.message : 'VHS did not create a GIF'}`);
+      return { success: false, path: relativePath };
+    }
+
+    let trimmed = 0;
+    try {
+      trimmed = await trimStaticFrames(gifPath);
+    } catch (e) {
+      console.log(`  ⚠ ${relativePath}: could not shorten the static ending - ${String(e.message).split('\n')[0]}`);
+    }
+    copyFileSync(gifPath, targetPath);
+
+    const elapsed = ((Date.now() - startTime) / 1000).toFixed(0);
+    const notes = [];
+    if (attempts > 1) notes.push(`${attempts} attempts`);
+    if (trimmed > 0) notes.push(`${trimmed.toFixed(0)}s of static screen removed`);
+    console.log(`  ✓ ${relativePath} (${elapsed}s${notes.map(note => `, ${note}`).join('')})`);
+    if (promo) {
+      console.log(`  ⚠ ${relativePath}: the promo banner is still in the GIF after ${attempts} attempts ("${promo}")`);
+    }
+    return { success: true, path: relativePath, promo: Boolean(promo) };
+  } finally {
+    rmSync(workDir, { recursive: true, force: true });
+  }
+}
+
+// Run tasks with concurrency limit
 async function runWithConcurrency(tasks, limit) {
   const results = [];
   const executing = new Set();
@@ -237,30 +382,44 @@ async function runWithConcurrency(tasks, limit) {
   return Promise.all(results);
 }
 
-// 主程式
+// VHS records the demos. The other tools read and shorten the finished GIFs.
+function checkRequiredTools() {
+  const missing = ['vhs', 'ffmpeg', 'tesseract', 'gifsicle'].filter(tool => {
+    try {
+      execSync(`which ${tool}`, { stdio: 'ignore' });
+      return false;
+    } catch (e) {
+      return true;
+    }
+  });
+  if (missing.length > 0) {
+    console.error(`Missing tools: ${missing.join(', ')}\nInstall them with: brew install ${missing.join(' ')}`);
+    process.exit(1);
+  }
+}
+
+// Main
 async function main() {
-  console.log('🎬 正在產生課程示範...\n');
+  console.log('🎬 Generating course demos...\n');
+  checkRequiredTools();
 
   if (files.length > 0) {
-    console.log(`檔案：${files.join(', ')}`);
+    console.log(`Files: ${files.join(', ')}`);
   } else if (chapters.length > 0) {
-    console.log(`章節：${chapters.join(', ')}`);
+    console.log(`Chapters: ${chapters.join(', ')}`);
   }
-  console.log(`並行數：${concurrency}`);
+  console.log(`Concurrency: ${concurrency}`);
+  console.log('🔒 Each recording runs in a clean COPILOT_HOME (streamer mode on; no personal skills, agents, plugins, hooks, MCP servers, connectors, or memories)');
+  console.log(`🧹 Each GIF is checked for the promo banner (up to ${MAX_ATTEMPTS} attempts), and its static ending is shortened to ${MAX_STATIC_SECONDS}s`);
   console.log('');
 
-  // 錄製前啟用串流模式並隱藏個人代理
-  const streamerState = enableStreamerMode();
-  const agentsWereHidden = hidePersonalAgents();
-  console.log('');
-
-  // 解析 tape 檔案：明確的 --file 路徑優先於章節掃描
+  // Resolve tape files: explicit --file paths take priority over chapter scan
   let tapeFiles;
   if (files.length > 0) {
     const { resolve } = require('path');
     tapeFiles = files.map(f => resolve(rootDir, f)).filter(f => {
       if (!existsSync(f)) {
-        console.log(`  ⚠ 找不到檔案：${f}`);
+        console.log(`  ⚠ File not found: ${f}`);
         return false;
       }
       return true;
@@ -270,49 +429,57 @@ async function main() {
   }
 
   if (tapeFiles.length === 0) {
-    console.log('找不到 .tape 檔案');
+    console.log('No .tape files found');
     process.exit(0);
   }
 
-  console.log(`找到 ${tapeFiles.length} 個 tape 檔案：\n`);
+  console.log(`Found ${tapeFiles.length} tape file(s):\n`);
   tapeFiles.forEach(f => console.log('  - ' + relative(rootDir, f)));
   console.log('');
 
-  // 設定 copilot 包裝，以便透明地注入 --yolo
+  // Set up copilot wrapper so permission rules and --model are injected transparently
   const wrappedPath = setupCopilotWrapper();
-  console.log('Copilot 包裝：已透過 PATH 注入 --yolo');
-  console.log(`正在錄製 ${tapeFiles.length} 個示範 (一次 ${concurrency} 個)...\n`);
+  console.log(`Copilot wrapper: permission rules and --model=${model} injected via PATH`);
 
   const startTime = Date.now();
+  const cacheDir = mkdtempSync(join(tmpdir(), 'copilot-recording-cache-'));
+  const context = { wrappedPath, loginState: readLoginState(), cacheDir };
 
-  // 建立工作函式
-  const tasks = tapeFiles.map(tapeFile => () => runVhs(tapeFile, wrappedPath));
+  let results;
+  try {
+    console.log('Preparing the experiment cache of Copilot CLI...');
+    await prepareExperimentCache(context);
+    console.log(`\nRecording ${tapeFiles.length} demos (${concurrency} at a time)...\n`);
 
-  // 以並行限制執行
-  const results = await runWithConcurrency(tasks, concurrency);
-
-  cleanupCopilotWrapper();
-  restorePersonalAgents(agentsWereHidden);
-  restoreStreamerMode(streamerState);
+    // Run with concurrency limit
+    const tasks = tapeFiles.map(tapeFile => () => runVhs(tapeFile, context));
+    results = await runWithConcurrency(tasks, concurrency);
+  } finally {
+    rmSync(cacheDir, { recursive: true, force: true });
+    cleanupCopilotWrapper();
+  }
 
   const succeeded = results.filter(r => r.success).length;
+  const promoResults = results.filter(r => r.promo);
   const failedResults = results.filter(r => !r.success);
   const totalTime = ((Date.now() - startTime) / 1000).toFixed(0);
 
   console.log(`\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`);
-  console.log(`✓ 成功：${succeeded}`);
+  console.log(`✓ Success: ${succeeded}`);
+  if (promoResults.length > 0) {
+    console.log(`⚠ Promo banner still shown: ${promoResults.length}`);
+    promoResults.forEach(r => console.log(`  - ${r.path}`));
+  }
   if (failedResults.length > 0) {
-    console.log(`✗ 失敗：${failedResults.length}`);
+    console.log(`✗ Failed:  ${failedResults.length}`);
     failedResults.forEach(r => console.log(`  - ${r.path}`));
   }
-  console.log(`⏱ 總計：${totalTime}s`);
+  console.log(`⏱ Total:   ${totalTime}s`);
   console.log(`━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`);
 }
 
 main().catch(e => {
   console.error(e);
   cleanupCopilotWrapper();
-  restorePersonalAgents(personalAgentsDirs); // 發生錯誤時一律嘗試還原
-  restoreStreamerMode({ wasOn: false });
   process.exit(1);
 });

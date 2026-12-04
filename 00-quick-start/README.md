@@ -168,13 +168,13 @@ copilot
 
 現在你已登入，讓我們驗證 Copilot CLI 是否為你正常運作。在終端機中，如果尚未啟動 CLI，請啟動它：
 
-```bash
+```
 > Say hello and tell me what you can help with
 ```
 
 收到回應後，你可以退出 CLI：
 
-```bash
+```
 > /exit
 ```
 
@@ -222,7 +222,7 @@ copilot
 
 完成後，你可以退出 Copilot CLI：
 
-```bash
+```
 > /exit
 ```
 

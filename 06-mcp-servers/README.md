@@ -79,10 +79,20 @@ copilot
 
 > /mcp show
 
-MCP 伺服器：
-✓ github (已啟用) - GitHub 整合
-✓ filesystem (已啟用) - 檔案系統存取
+MCP                                                          1/1 enabled
+[Installed (1)]  Online
+/ Filter by name, description, or source…
+
++ Add MCP server…
+  Configure a new MCP server (local command or remote URL)
+
+◉ GitHub MCP Server                                             Built-in
+  mcp:github-mcp-server                                      1.8k tokens
+
+←/→ switch view · ↑/↓ select row · / search · enter add · r refresh · esc close
 ```
+
+`/mcp show` 會開啟一個全螢幕清單，顯示你的 MCP伺服器。按 **Esc** 可關閉清單並返回聊天。
 
 > 💡 **只看到 GitHub 伺服器？** 這是正常的！如果你尚未新增任何額外的 MCP 伺服器，GitHub 是唯一列出的。你將在下一節中新增更多。
 
@@ -104,14 +114,14 @@ MCP 伺服器：
 以下是 MCP 在實踐中帶來的差異：
 
 **不使用 MCP：**
-```bash
+```
 > What's in GitHub issue #42?
 
 「我沒有 GitHub 的存取權限。你需要複製並貼上 issue 的內容。」
 ```
 
 **使用 MCP：**
-```bash
+```
 > What's in GitHub issue #42 of this repository?
 
 Issue #42: 登入在特殊字元時失敗
@@ -425,6 +435,8 @@ copilot
 | **提取請求 (Pull requests)** | 檢視 PR、差異 (diffs)、建立 PR、檢查狀態 |
 | **程式碼搜尋** | 跨儲存庫搜尋程式碼 |
 | **Actions** | 查詢工作流程執行情況和狀態 |
+
+> 💡 **MCP 工具或 `gh` 指令？** 為了節省[上下文視窗](../GLOSSARY.md#context-window)，GitHub伺服器預設只提供部分工具給Copilot。在已安裝GitHub CLI (`gh`)的環境中，例如Codespaces和課程開發容器，伺服器也會省略可由`gh`取代的工具，例如issues、pull requests和commits。Copilot會改用`gh`指令執行這些工作。兩者會產生相同的結果，但你看到的可能是`gh`指令，而不是預期的GitHub MCP工具。若要使用所有GitHub MCP工具，請執行`copilot --enable-all-github-mcp-tools`來啟動Copilot。
 
 ```bash
 copilot
@@ -742,7 +754,7 @@ copilot
 > /mcp show
 ```
 
-你應該會看到 GitHub 伺服器被列為已啟用。如果沒有，執行 `/login` 進行驗證。
+您應該會在清單中看到 **GitHub MCP Server**。如果沒有，請執行 `/login` 進行驗證。按 **Esc** 關閉清單。
 
 ---
 
@@ -811,15 +823,17 @@ copilot
    - 列出 `samples/book-app-project/books.py` 中的所有函式
    - 檢查 `samples/book-app-project/utils.py` 中的哪些函式缺少類型提示
    - 讀取 `samples/book-app-project/data.json` 並識別任何資料品質問題 (提示：查看最後一筆項目)
-4. **檢查儲存庫活動**：要求 Copilot 使用 GitHub MCP 執行以下操作：
+4. **檢查儲存庫活動**：要求 Copilot：
    - 列出近期影響 `samples/book-app-project/` 中檔案的提交
    - 檢查是否有任何開啟的 issue 或提取請求 (PR)
+
+   如果你已安裝 `gh` CLI，Copilot 可能會改用 `gh` 指令執行這些工作，而不是使用 GitHub MCP 工具（請參閱 [MCP 工具或 `gh` 指令？](#github-server-built-in)）。
 5. **結合伺服器**：在單個提示中要求 Copilot 執行以下操作：
    - 讀取位於 `samples/book-app-project/tests/test_books.py` 的測試檔案
    - 將已測試的函式與 `books.py` 中的所有函式進行比較
    - 摘要說明缺少的測試覆蓋率
 
-**成功標準**：你可以在單個 Copilot 階段中無縫結合檔案系統和 GitHub MCP 資料，並且能解釋每個 MCP 伺服器對回應的貢獻。
+**成功準則**：你可以在單一 Copilot 工作階段中無縫結合檔案系統與 GitHub 資料，並能說明每個 MCP 伺服器（或 `gh` 指令）對回應的貢獻。
 
 <details>
 <summary>💡 提示 (點擊展開)</summary>
@@ -828,7 +842,7 @@ copilot
 ```bash
 copilot
 > /mcp show
-# 應該顯示 "github" 為已啟用
+# 應列出「GitHub MCP Server」（按 Esc 關閉）
 # 如果不是，請執行：/login
 ```
 
@@ -931,7 +945,7 @@ copilot
 | `/mcp edit <server-name>` | 編輯現有伺服器設定 |
 | `/mcp enable <server-name>` | 啟用伺服器（會跨會話保留） |
 | `/mcp disable <server-name>` | 停用伺服器（會跨會話保留） |
-| `/mcp delete <server-name>` | 永久移除伺服器 |
+| `/mcp remove <server-name>` | 永久移除伺服器 |
 | `/mcp auth <server-name>` | 重新驗證使用 OAuth 的 MCP 伺服器（例如：切換帳號後） |
 
 ### 選項 2：在終端機使用 `copilot mcp` 指令

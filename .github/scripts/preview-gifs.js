@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 /**
- * 從每個示範 GIF 中擷取預覽畫面，以便快速進行視覺檢查。
- * 將個別的 PNG 畫面儲存到 demo-previews/ 目錄。
+ * Extract a preview frame from each demo GIF for quick visual inspection.
+ * Saves individual PNG frames to demo-previews/ directory.
  *
- * 需求：ffmpeg, gifsicle (用於取得畫面延遲資訊)
+ * Requires: ffmpeg, gifsicle (for frame delay info)
  *
- * 使用方式：
- *   node preview-gifs.js                  # 預設：結束前 3 秒
- *   node preview-gifs.js --before 5       # 結束前 5 秒
+ * Usage:
+ *   node preview-gifs.js                  # default: 3s before end
+ *   node preview-gifs.js --before 5       # 5s before end
  */
 
 const { execSync } = require('child_process');
@@ -17,7 +17,7 @@ const { join, basename } = require('path');
 const rootDir = join(__dirname, '..', '..');
 const previewDir = join(rootDir, 'demo-previews');
 
-// 解析 CLI 參數
+// Parse CLI args
 const args = process.argv.slice(2);
 let beforeSeconds = 3;
 
@@ -27,7 +27,7 @@ for (let i = 0; i < args.length; i++) {
   }
 }
 
-// 尋找所有示範 GIF
+// Find all demo GIFs
 function findGifs() {
   const gifs = [];
   for (const entry of readdirSync(rootDir)) {
@@ -43,7 +43,7 @@ function findGifs() {
   return gifs.sort((a, b) => a.path.localeCompare(b.path));
 }
 
-// 從 GIF 取得畫面延遲
+// Get frame delays from a GIF
 function getFrameDelays(gifPath) {
   const output = execSync(`gifsicle --info "${gifPath}"`, { encoding: 'utf8', maxBuffer: 50 * 1024 * 1024 });
   const delays = [];
@@ -55,7 +55,7 @@ function getFrameDelays(gifPath) {
   return delays;
 }
 
-// 尋找結束前 N 秒的畫面索引
+// Find frame index at N seconds before the end
 function frameAtSecondsBeforeEnd(delays, seconds) {
   const totalTime = delays.reduce((a, b) => a + b, 0);
   const targetTime = totalTime - seconds;
@@ -69,17 +69,17 @@ function frameAtSecondsBeforeEnd(delays, seconds) {
   return delays.length - 1;
 }
 
-// 主程式
+// Main
 if (existsSync(previewDir)) rmSync(previewDir, { recursive: true });
 mkdirSync(previewDir, { recursive: true });
 
 const gifs = findGifs();
 if (gifs.length === 0) {
-  console.log('找不到示範 GIF');
+  console.log('No demo GIFs found');
   process.exit(0);
 }
 
-console.log(`\n正在從 ${gifs.length} 個 GIF 中擷取畫面 (結束前 ${beforeSeconds} 秒)...\n`);
+console.log(`\nExtracting frames (${beforeSeconds}s before end) from ${gifs.length} GIFs...\n`);
 
 let count = 0;
 for (const { path: gif, chapter } of gifs) {
@@ -95,14 +95,14 @@ for (const { path: gif, chapter } of gifs) {
       `ffmpeg -y -i "${gif}" -vf "select=eq(n\\,${frameIndex})" -vframes 1 -update 1 "${outPath}" 2>/dev/null`,
       { stdio: 'pipe' }
     );
-    console.log(`  ✓ ${outName} (畫面 #${frameIndex}/${delays.length})`);
+    console.log(`  ✓ ${outName} (frame #${frameIndex}/${delays.length})`);
     count++;
   } catch (e) {
-    console.log(`  ✗ ${name}：擷取失敗`);
+    console.log(`  ✗ ${name}: extraction failed`);
   }
 }
 
 console.log(`\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`);
-console.log(`✓ 已將 ${count} 個預覽畫面儲存至 demo-previews/`);
+console.log(`✓ ${count} preview frames saved to demo-previews/`);
 console.log(`━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`);
-console.log(`\n在 Finder 中開啟：open demo-previews/`);
+console.log(`\nOpen in Finder: open demo-previews/`);

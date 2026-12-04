@@ -1,37 +1,37 @@
 #!/usr/bin/env python3
 """
-產生內建文字的章節標頭圖片。
-使用方式：python .github/scripts/generate-chapter-headers.py
+Generate chapter header images with baked-in text.
+Usage: python .github/scripts/generate-chapter-headers.py
 """
 
 from PIL import Image, ImageDraw, ImageFont
 import os
 import sys
 
-# 設定
+# Configuration
 CHAPTERS = {
-    "00-quick-start": "第 00 章：快速入門",
-    "01-setup-and-first-steps": "第 01 章：第一步",
-    "02-context-conversations": "第 02 章：情境與對話",
-    "03-development-workflows": "第 03 章：開發流程",
-    "04-agents-custom-instructions": "第 04 章：代理與自訂指令",
-    "05-skills": "第 05 章：技能系統",
-    "06-mcp-servers": "第 06 章：MCP 伺服器",
-    "07-putting-it-together": "第 07 章：綜合運用",
+    "00-quick-start": "Chapter 00: Quick Start",
+    "01-setup-and-first-steps": "Chapter 01: First Steps",
+    "02-context-conversations": "Chapter 02: Context and Conversations",
+    "03-development-workflows": "Chapter 03: Development Workflows",
+    "04-agents-custom-instructions": "Chapter 04: Agents and Custom Instructions",
+    "05-skills": "Chapter 05: Skills System",
+    "06-mcp-servers": "Chapter 06: MCP Servers",
+    "07-putting-it-together": "Chapter 07: Putting It All Together",
 }
 
-# 取得專案根目錄 (scripts 資料夾的父目錄)
+# Get project root (parent of scripts folder)
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.dirname(os.path.dirname(SCRIPT_DIR))
 BACKGROUND_IMAGE = os.path.join(PROJECT_ROOT, "assets", "chapter-header-bg.png")
 
-# 字型設定 - 比原始的 36px 大 25%
+# Font settings - 25% larger than original 36px
 FONT_SIZE = 45
 RIGHT_PADDING = 30
 
 
 def find_font():
-    """尋找適合的系統字型。"""
+    """Find a suitable system font."""
     font_paths = [
         "/System/Library/Fonts/Helvetica.ttc",
         "/System/Library/Fonts/SFNSMono.ttf",
@@ -48,43 +48,43 @@ def find_font():
             except Exception:
                 continue
 
-    print("警告：使用預設字型 (看起來可能會有所不同)")
+    print("Warning: Using default font (may look different)")
     return ImageFont.load_default()
 
 
 def generate_header(chapter_folder, title, font):
-    """產生章節的標頭圖片。"""
-    # 載入背景
+    """Generate a header image for a chapter."""
+    # Load background
     bg = Image.open(BACKGROUND_IMAGE)
     bg = bg.convert("RGB")
     draw = ImageDraw.Draw(bg)
 
     width, height = bg.size
 
-    # 最小 x 位置以避免與 copilot 標誌重疊 (標誌寬度約 320px)
+    # Minimum x position to avoid overlapping the copilot logo (logo is ~320px wide)
     MIN_X_POSITION = 350
 
-    # 計算完整標題的文字寬度
+    # Calculate text width for full title
     bbox = draw.textbbox((0, 0), title, font=font)
     text_width = bbox[2] - bbox[0]
     text_height = bbox[3] - bbox[1]
 
     x = width - text_width - RIGHT_PADDING
 
-    # 檢查文字是否會與標誌重疊
+    # Check if text would overlap with logo
     if x < MIN_X_POSITION:
-        # 需要換行 - 在冒號處分割
+        # Need to wrap - split at the colon
         if ": " in title:
             line1, line2 = title.split(": ", 1)
             line1 = line1 + ":"
         else:
-            # 備用方案：在中間空格處分割
+            # Fallback: split at middle space
             words = title.split()
             mid = len(words) // 2
             line1 = " ".join(words[:mid])
             line2 = " ".join(words[mid:])
 
-        # 計算兩行的尺寸
+        # Calculate dimensions for both lines
         bbox1 = draw.textbbox((0, 0), line1, font=font)
         bbox2 = draw.textbbox((0, 0), line2, font=font)
 
@@ -92,27 +92,27 @@ def generate_header(chapter_folder, title, font):
         line2_width = bbox2[2] - bbox2[0]
         line_height = bbox1[3] - bbox1[1]
 
-        # 行間距
+        # Line spacing
         line_gap = 5
         total_height = line_height * 2 + line_gap
 
-        # 向右對齊兩行
+        # Right-align both lines
         x1 = width - line1_width - RIGHT_PADDING
         x2 = width - line2_width - RIGHT_PADDING
 
-        # 垂直居中兩行
+        # Vertically center the two lines
         y1 = (height - total_height) // 2
         y2 = y1 + line_height + line_gap
 
-        # 繪製兩行
+        # Draw both lines
         draw.text((x1, y1), line1, fill=(255, 255, 255), font=font)
         draw.text((x2, y2), line2, fill=(255, 255, 255), font=font)
     else:
-        # 單行 - 大小合適
+        # Single line - fits fine
         y = (height - text_height) // 2
         draw.text((x, y), title, fill=(255, 255, 255), font=font)
 
-    # 儲存到章節的 assets 資料夾
+    # Save to chapter's assets folder
     output_dir = os.path.join(PROJECT_ROOT, chapter_folder, "assets")
     os.makedirs(output_dir, exist_ok=True)
 
@@ -123,13 +123,13 @@ def generate_header(chapter_folder, title, font):
 
 
 def main():
-    print("正在產生章節標頭...")
-    print(f"背景：{BACKGROUND_IMAGE}")
-    print(f"字型大小：{FONT_SIZE}px")
+    print("Generating chapter headers...")
+    print(f"Background: {BACKGROUND_IMAGE}")
+    print(f"Font size: {FONT_SIZE}px")
     print()
 
     if not os.path.exists(BACKGROUND_IMAGE):
-        print(f"錯誤：找不到背景圖片：{BACKGROUND_IMAGE}")
+        print(f"Error: Background image not found: {BACKGROUND_IMAGE}")
         sys.exit(1)
 
     font = find_font()
@@ -137,7 +137,7 @@ def main():
     for chapter_folder, title in CHAPTERS.items():
         chapter_path = os.path.join(PROJECT_ROOT, chapter_folder)
         if not os.path.exists(chapter_path):
-            print(f"  正在跳過 {chapter_folder} (找不到資料夾)")
+            print(f"  Skipping {chapter_folder} (folder not found)")
             continue
 
         output_path = generate_header(chapter_folder, title, font)
@@ -145,7 +145,7 @@ def main():
         print(f"    -> {os.path.relpath(output_path, PROJECT_ROOT)}")
 
     print()
-    print("完成！已為所有章節產生標頭。")
+    print("Done! Headers generated for all chapters.")
 
 
 if __name__ == "__main__":

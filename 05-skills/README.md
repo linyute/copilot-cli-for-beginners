@@ -68,7 +68,7 @@ weight: 6
 
    這會顯示 Copilot 能找到的所有技能，包括隨 CLI 本身一起提供的 **內建技能**，以及來自你專案和個人資料夾的技能。
 
-   > 💡 **內建技能**：Copilot CLI 隨附預先安裝的技能。例如，`customizing-copilot-cloud-agents-environment` 技能提供了一份用於自訂 Copilot 雲端代理程式環境的指南。你不需要建立或安裝任何東西即可使用。執行 `/skills list` 可查看可用技能。
+   > 💡 **內建技能**：Copilot CLI 隨附 `customize-cloud-agent` 技能，可協助設定 Copilot 雲端代理程式執行環境。執行 `/skills list` 查看目前工作階段中可用的技能。
 
 2. **查看真實的技能檔案：** 查看我們提供的 [code-checklist SKILL.md](../.github/skills/code-checklist/SKILL.md) 以瞭解其模式。它只是 YAML Frontmatter 加上 markdown 指示。
 
@@ -103,7 +103,7 @@ copilot
 
 雖然自動觸發是技能運作的主要方式，但你也可以使用技能名稱作為斜線指令**直接呼叫技能**：
 
-```bash
+```
 > /generate-tests Create tests for the user authentication module
 
 > /code-checklist Check books.py for code quality issues
@@ -117,7 +117,7 @@ copilot
 
 你可以在同一則訊息中呼叫多個技能，而且技能斜線指令可以出現在提示的任何位置 —— 不必只放在開頭。當你想一次執行兩項不同檢查時，這非常有用：
 
-```bash
+```
 > 檢查 @samples/book-app-project/book_app.py，使用 /code-checklist，並同時執行 /generate-tests
 
 > 審查 auth 模組，先用 /security-audit，然後再用 /code-checklist 檢查結果
@@ -137,7 +137,7 @@ Copilot 會在同一回應中套用每一項指定的技能，讓你不必發送
 
 你可以直接詢問 Copilot：
 
-```bash
+```
 > What skills did you use for that response?
 
 > What skills do you have available for security reviews?
@@ -180,7 +180,7 @@ copilot
 
 或者你每次都要寫長長的提示：
 
-```bash
+```
 > Review this code checking for bare except clauses, missing type hints,
 > mutable default arguments, missing context managers for file I/O,
 > functions over 50 lines, print statements in production code...
@@ -518,7 +518,7 @@ copilot skill remove security-audit
 | 指令 | 功能 |
 |---------|--------------|
 | `/skills list` | 顯示所有已安裝的技能 |
-| `/skills info <name>` | 取得特定技能的詳細資訊 |
+| `/skills get <name>` | 取得特定技能的詳細資訊 |
 | `/skills add <name>` | 啟用技能 (從儲存庫或市集) |
 | `/skills remove <name>` | 停用或解除安裝技能 |
 | `/skills reload` | 編輯 SKILL.md 檔案後重新載入技能 |
@@ -550,7 +550,7 @@ Project skills:
 - code-checklist: Team code quality checklist (disabled)
 ...
 
-> /skills info security-audit
+> /skills get security-audit
 
 技能：security-audit
 來源：專案
@@ -577,7 +577,7 @@ Project skills:
 
 建立或編輯技能的 SKILL.md 檔案後，執行 `/skills reload` 以在不重新啟動 Copilot 的情況下取用變更：
 
-```bash
+```
 # 編輯你的技能檔案
 # 接著在 Copilot 中：
 > /skills reload
@@ -882,7 +882,7 @@ copilot
 建立或編輯技能後執行 `/skills reload`，以確保取用變更。
 
 **測試技能是否載入** - 直接詢問 Copilot：
-```bash
+```
 > What skills do you have available for checking code quality?
 # Copilot 會說明它找到的相關技能
 ```

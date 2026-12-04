@@ -47,27 +47,27 @@ copilot
 ### 實際圖片使用案例
 
 **1. UI 除錯**
-```bash
+```
 > @bug-screenshot.png 按鈕沒有正確對齊。哪些 CSS 可能導致此問題？
 ```
 
 **2. 設計實作**
-```bash
+```
 > @figma-export.png 撰寫 HTML 和 Tailwind CSS 以匹配此設計
 ```
 
 **3. 錯誤分析**
-```bash
+```
 > @error-screenshot.png 此錯誤代表什麼意思，我該如何修正它？
 ```
 
 **4. 架構審查**
-```bash
+```
 > @whiteboard-diagram.png 將此架構圖轉換為我可以放入文件的 Mermaid 圖表
 ```
 
 **5. 前後對比**
-```bash
+```
 > @before.png @after.png 這兩個版本的 UI 之間發生了什麼變化？
 ```
 

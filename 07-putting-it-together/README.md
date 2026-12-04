@@ -291,7 +291,7 @@ copilot
 
 在要求分析之前，務必先收集內容：
 
-```bash
+```
 # 好的做法
 > Get the details of issue #42
 > /agent
@@ -309,7 +309,7 @@ copilot
 
 每種工具都有其擅長之處：
 
-```bash
+```
 # 代理程式 (Agents)：你明確啟用的專門人格
 > /agent
 # 選擇 python-reviewer
