@@ -416,7 +416,7 @@ copilot --allow-all -p "Review @myfile.py for issues"
 | `/instructions` | 檢視並管理目前工作階段已載入的所有指示檔案 |
 | `/mcp` | 開啟外掛程式儀表板（聚焦於 MCP 伺服器）；使用 `/mcp config` 開啟專用的 MCP 設定精靈 |
 | `/plugin` | 開啟外掛程式儀表板，以瀏覽、安裝、啟用及更新外掛程式 |
-| `/settings` | 開啟互動式對話方塊，在同一處瀏覽及編輯所有使用者設定 |
+| `/settings` | 開啟互動式對話框，以便在同一處瀏覽和編輯所有使用者設定（`/config` 會開啟相同的儀表板） |
 | `/skills` | 開啟外掛程式儀表板（聚焦於技能），以探索及管理技能 |
 | `/subagents` | 檢視並管理目前工作階段中執行的子代理程式 |
 
@@ -471,7 +471,7 @@ copilot --allow-all -p "Review @myfile.py for issues"
 | `/rewind` | 開啟時間軸選擇器，回復至對話中較早的任何時間點；也可選擇還原 Copilot 變更的檔案（不需要 Git） |
 | `/usage` | 顯示工作階段的使用量指標和統計資料，包括配額進度列 |
 | `/session` | 顯示工作階段資訊和工作區摘要；使用 `/session delete`、`/session delete <id>` 或 `/session delete-all` 移除工作階段 |
-| `/share` | 將工作階段匯出為 Markdown 檔案、GitHub gist 或獨立的 HTML 檔案 |
+| `/share` | 將工作階段匯出為 Markdown 檔案、GitHub gist 或自足型 HTML 檔案（即使回應仍在產生中也能使用） |
 | `/every <interval> <prompt>` | 排程提示詞按固定間隔執行（例如 `/every 1h summarize new commits`）。間隔可使用自然語言。`/loop` 是 `/every` 的別名。 |
 | `/after <time> <prompt>` | 排程提示詞在延遲後執行一次（例如 `/after 30m run tests`）。時間可使用自然語言。 |
 
@@ -482,8 +482,8 @@ copilot --allow-all -p "Review @myfile.py for issues"
 | 指令 | 功能 |
 |---------|--------------|
 | `/statusline`（或 `/footer`） | 自訂工作階段底部狀態列中顯示的項目（目錄、分支、工作量、內容視窗、配額） |
-| `/theme` | 檢視或設定終端機佈景主題 |
-| `/vim` | 啟用或停用 Composer 中的 Vim 模式。使用 Vim 鍵位（如 `hjkl` 進行導航，以及 `i`、`a`、`o` 進入插入模式）進行自然輸入 |
+| `/theme` |檢視或設定終端機佈景主題（`/settings theme` 會開啟具有即時預覽的選擇器）|
+| `/vim` | 啟用或停用 Composer 中的 Vim 模式。使用 Vim 鍵位（如 `hjjl` 進行導航，以及 `i`、`a`、`o` 進入插入模式）進行自然輸入 |
 | `/voice` | 使用本機語音轉文字口述提示詞——自然說話取代打字 |
 
 ### 說明與意見反應
